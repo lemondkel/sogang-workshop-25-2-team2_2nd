@@ -56,6 +56,14 @@ public class ScreenTour : MonoBehaviour
         yield return Shot("04_album_empty");
         menu.CloseScreens();
 
+        menu.ShowRecords();
+        yield return Shot("04b_records_empty");
+        menu.CloseScreens();
+
+        menu.ShowCredits();
+        yield return Shot("04c_credits");
+        menu.CloseScreens();
+
         intro.ReplayStory();
         yield return Shot("05_story1");
         intro.OnClickNextIntroPanel();
@@ -76,6 +84,9 @@ public class ScreenTour : MonoBehaviour
         menu.CloseScreens();
         menu.ShowAlbum();
         yield return Shot("10_album_progress");
+        menu.ShowCatProfile(0);
+        yield return Shot("10b_cat_profile");
+        menu.CloseScreens();
 
         // 레벨 1 플레이 화면들
         GameSession.SelectedLevel = 0;
@@ -105,8 +116,15 @@ public class ScreenTour : MonoBehaviour
         yield return Shot("14_pause");
         gm.Resume();
 
+        // 업적 알림 (첫 포옹) + 하트
+        gm.Hud.HugHearts();
+        GameStats.RecordHug("토리", false, false);
+        foreach (Achievement a in GameStats.CheckNewAchievements()) gm.Hud.ShowAchievement(a);
+        yield return Wait(0.6f);
+        yield return Shot("14b_achievement_hearts");
+
         gm.DebugEndLevel(true);
-        yield return Wait(0.5f);
+        yield return Wait(1.6f);
         yield return Shot("15_result_clear");
 
         // 레벨 4 (옆집 고양이) 안내 + 시간 초과 화면
@@ -124,6 +142,15 @@ public class ScreenTour : MonoBehaviour
         yield return Load("OutroScene");
         yield return Wait(0.5f);
         yield return Shot("18_outro");
+
+        // 엔딩 뒤 타이틀로 돌아오면 만든이 화면이 열립니다.
+        GameSession.OpenCreditsOnIntro = true;
+        yield return Load("IntroScene");
+        menu = FindObjectOfType<MenuUI>();
+        yield return Shot("19_credits_after_ending");
+        menu.CloseScreens();
+        menu.ShowRecords();
+        yield return Shot("20_records_progress");
 
         Debug.Log("[ScreenTour] 완료");
         Application.Quit();

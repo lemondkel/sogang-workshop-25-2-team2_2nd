@@ -41,6 +41,12 @@ public class IntroManager : MonoBehaviour
             GameSession.OpenLevelSelectOnIntro = false;
             menu.ShowLevelSelect();
         }
+        // 엔딩(OutroScene)을 보고 돌아온 경우 만든이 화면을 보여줍니다.
+        else if (GameSession.OpenCreditsOnIntro)
+        {
+            GameSession.OpenCreditsOnIntro = false;
+            menu.ShowCredits();
+        }
     }
 
     void Update()
