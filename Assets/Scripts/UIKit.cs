@@ -166,6 +166,7 @@ public static class UIKit
 
         Text label = Label(bg.transform, text, fontSize, Color.white);
         Stretch(label.rectTransform);
+        bg.gameObject.AddComponent<UIButtonFx>();
 
         if (onClick != null)
         {
@@ -290,8 +291,99 @@ public static class UIKit
         uiAudio.PlayOneShot(clip, volume);
     }
 
+    // 화면이 열릴 때 서서히 나타나게 합니다.
+    public static void FadeIn(GameObject go, float duration = 0.22f)
+    {
+        UIFadeIn fade = go.AddComponent<UIFadeIn>();
+        fade.duration = duration;
+    }
+
     public static bool IsWebGL
     {
         get { return Application.platform == RuntimePlatform.WebGLPlayer; }
+    }
+}
+
+/// <summary>
+/// 버튼에 마우스를 올리면 살짝 커지고, 누르면 살짝 작아집니다. (일시정지 중에도 동작하도록 unscaled 시간 사용)
+/// </summary>
+public class UIButtonFx : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler
+{
+    public float hoverScale = 1.04f;
+    public float pressScale = 0.96f;
+    private bool hover, pressed;
+    private Selectable selectable;
+
+    void Awake()
+    {
+        selectable = GetComponent<Selectable>();
+    }
+
+    bool Interactable { get { return selectable == null || selectable.IsInteractable(); } }
+
+    public void OnPointerEnter(PointerEventData e) { hover = true; }
+    public void OnPointerExit(PointerEventData e) { hover = false; pressed = false; }
+    public void OnPointerDown(PointerEventData e) { pressed = true; }
+    public void OnPointerUp(PointerEventData e) { pressed = false; }
+
+    void OnDisable()
+    {
+        hover = pressed = false;
+        transform.localScale = Vector3.one;
+    }
+
+    void Update()
+    {
+        float target = !Interactable ? 1f : (pressed ? pressScale : (hover ? hoverScale : 1f));
+        float s = Mathf.Lerp(transform.localScale.x, target, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
+        transform.localScale = new Vector3(s, s, 1f);
+    }
+}
+
+/// <summary>
+/// 화면이 열릴 때 투명에서 불투명으로 서서히 나타나게 합니다.
+/// </summary>
+public class UIFadeIn : MonoBehaviour
+{
+    public float duration = 0.22f;
+    private CanvasGroup group;
+    private float t;
+
+    void Awake()
+    {
+        group = GetComponent<CanvasGroup>();
+        if (group == null) group = gameObject.AddComponent<CanvasGroup>();
+        group.alpha = 0f;
+    }
+
+    void Update()
+    {
+        t += Time.unscaledDeltaTime;
+        float k = Mathf.Clamp01(t / Mathf.Max(0.01f, duration));
+        group.alpha = k;
+        if (k >= 1f) Destroy(this);
+    }
+}
+
+/// <summary>
+/// 위아래로 살랑살랑 흔들리는 장식용 효과 (NEW 딱지, 발바닥 아이콘 등).
+/// </summary>
+public class UIBob : MonoBehaviour
+{
+    public float amplitude = 6f;
+    public float speed = 2.4f;
+    public float phase;
+    private RectTransform rt;
+    private Vector2 basePos;
+
+    void Start()
+    {
+        rt = (RectTransform)transform;
+        basePos = rt.anchoredPosition;
+    }
+
+    void Update()
+    {
+        rt.anchoredPosition = basePos + new Vector2(0, Mathf.Sin(Time.unscaledTime * speed + phase) * amplitude);
     }
 }
