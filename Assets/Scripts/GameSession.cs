@@ -14,6 +14,7 @@ public class LevelResult
     public int cluesFound;
     public int score;
     public bool newBest;
+    public System.Collections.Generic.List<Achievement> achievements = new System.Collections.Generic.List<Achievement>();
 }
 
 /// <summary>
@@ -28,6 +29,9 @@ public static class GameSession
 
     // IntroScene이 처음 열릴 때 바로 레벨 선택 화면을 띄울지 여부
     public static bool OpenLevelSelectOnIntro { get; set; }
+
+    // 엔딩(OutroScene)을 본 뒤 IntroScene에서 '만든이' 화면을 띄울지 여부
+    public static bool OpenCreditsOnIntro { get; set; }
 
     public static LevelResult LastResult { get; set; }
 
