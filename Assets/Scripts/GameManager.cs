@@ -144,6 +144,26 @@ public class GameManager : MonoBehaviour
     void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        // 중간에 나가도(다시 시작·레벨 선택) 플레이한 시간은 기록에 남깁니다.
+        FlushPlayTime();
+        PlayerPrefs.Save();
+    }
+
+    // 기록(GameStats)에 아직 더하지 않은 플레이 시간
+    private float recordedPlayTime;
+
+    void FlushPlayTime()
+    {
+        GameStats.RecordPlayTime(ElapsedTime - recordedPlayTime);
+        recordedPlayTime = ElapsedTime;
+    }
+
+    // 새로 달성한 업적이 있으면 화면 오른쪽 위에 알림을 띄웁니다.
+    List<Achievement> CheckAchievements()
+    {
+        List<Achievement> fresh = GameStats.CheckNewAchievements();
+        if (hud != null) foreach (Achievement a in fresh) hud.ShowAchievement(a);
+        return fresh;
     }
 
     void Update()
@@ -291,6 +311,8 @@ public class GameManager : MonoBehaviour
         if (CurrentGameState != GameState.Starting) return;
         SetCursorFree(false);
         ChangeState(GameState.Playing);
+        GameStats.RecordLevelStart();
+        CheckAchievements();
     }
 
     public void Pause()
@@ -337,6 +359,7 @@ public class GameManager : MonoBehaviour
         if (cat.isDecoy)
         {
             WrongClicks++;
+            GameStats.RecordWrongClick();
             PenaltyTime += LevelDatabase.Load().decoyPenaltySeconds;
             Score = Mathf.Max(0, Score - 5);
             UIKit.PlayOneShot(LevelDatabase.Load().failClip, 0.8f);
@@ -355,6 +378,12 @@ public class GameManager : MonoBehaviour
         cats.Remove(cat);
         cat.PlayFound();
         UIKit.PlayOneShot(LevelDatabase.Load().successClip, 0.7f);
+        hud.PunchCatCounter();
+        hud.HugHearts();
+        bool firstPerson = player != null && player.viewMode == FirstPersonController.ViewMode.FirstPerson;
+        bool crouching = player != null && player.IsCrouching;
+        GameStats.RecordHug(cat.catName, firstPerson, crouching);
+        CheckAchievements();
 
         // 안아주기: 플레이어가 팔을 뻗어 고양이를 품에 안고 잠시 있다가, 고양이가 반짝 사라집니다.
         float hold = player != null ? player.BeginHug(cat) : 0f;
@@ -388,6 +417,8 @@ public class GameManager : MonoBehaviour
         {
             Score += 20;
             GameSession.MarkClueFound(questIndex);
+            hud.PunchClueCounter();
+            CheckAchievements();
         }
 
         GameObject targetQuestObject = null;
@@ -452,6 +483,7 @@ public class GameManager : MonoBehaviour
 
         HintsLeft--;
         HintsUsed++;
+        GameStats.RecordHint();
         nearest.Meow();
         if (Level.hintArrow) hud.ShowHintArrow(nearest.transform);
         else hud.Toast("야옹~ 소리가 나는 쪽을 잘 들어보세요", UIKit.BrownLight);
@@ -524,6 +556,9 @@ public class GameManager : MonoBehaviour
             result.newBest = GameSession.SaveClear(LevelIndex, time, result.stars);
         }
         result.score = Score;
+        FlushPlayTime();
+        GameStats.RecordLevelEnd(result, Level);
+        result.achievements = GameStats.CheckNewAchievements();
         GameSession.LastResult = result;
 
         hud.ShowResult(result);
@@ -548,6 +583,8 @@ public class GameManager : MonoBehaviour
 
     public void GoToEnding()
     {
+        // 엔딩을 다 보고 타이틀로 돌아가면 '만든이' 화면을 띄웁니다.
+        GameSession.OpenCreditsOnIntro = true;
         LoadScene("OutroScene");
     }
 

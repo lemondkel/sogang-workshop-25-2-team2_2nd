@@ -32,6 +32,9 @@ public class GameHUD : MonoBehaviour
     private Text promptLabel;
     private string promptText;
     private float promptPulse;
+    private RectTransform achievementRoot;
+    private readonly System.Collections.Generic.Queue<Achievement> achievementQueue = new System.Collections.Generic.Queue<Achievement>();
+    private bool achievementShowing;
 
     public void Build(GameManager manager)
     {
@@ -46,6 +49,121 @@ public class GameHUD : MonoBehaviour
         BuildInteractPrompt();
 
         overlayRoot = UIKit.Stretch(UIKit.Rect(canvas.transform, "Overlays"));
+        // 업적 알림은 결과 화면 위에도 보이도록 오버레이보다 앞에 둡니다.
+        achievementRoot = UIKit.Stretch(UIKit.Rect(canvas.transform, "Achievements"));
+    }
+
+    // ===== 업적 알림 (오른쪽에서 미끄러져 들어왔다가 나갑니다) =====
+
+    public void ShowAchievement(Achievement a)
+    {
+        achievementQueue.Enqueue(a);
+        if (!achievementShowing) StartCoroutine(AchievementRoutine());
+    }
+
+    IEnumerator AchievementRoutine()
+    {
+        achievementShowing = true;
+        while (achievementQueue.Count > 0)
+        {
+            Achievement a = achievementQueue.Dequeue();
+
+            Image card = UIKit.Card(achievementRoot, "Achievement");
+            RectTransform rt = UIKit.Fixed(card.rectTransform, new Vector2(1, 1), new Vector2(560, -200), new Vector2(520, 120));
+
+            Image badge = UIKit.Panel(card.transform, "Badge", UIKit.Star);
+            UIKit.Fixed(badge.rectTransform, new Vector2(0, 0.5f), new Vector2(18, 0), new Vector2(88, 88));
+            Text icon = UIKit.Label(badge.transform, a.icon, 30, UIKit.Brown);
+            UIKit.Stretch(icon.rectTransform);
+            icon.resizeTextForBestFit = true;
+            icon.resizeTextMinSize = 16;
+            icon.resizeTextMaxSize = 30;
+
+            Text text = UIKit.Label(card.transform, $"<size=24><color=#F08048>업적 달성!</color></size>\n{a.title}", 34, UIKit.Brown, TextAnchor.MiddleLeft);
+            UIKit.Place(text.rectTransform, Vector2.zero, Vector2.one, new Vector2(124, 8), new Vector2(-16, -8));
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 22;
+            text.resizeTextMaxSize = 34;
+
+            UIKit.PlayOneShot(LevelDatabase.Load().successClip, 0.35f);
+
+            // 들어오기 → 2.6초 머물기 → 나가기
+            yield return Slide(rt, 560, -30, 0.35f);
+            yield return new WaitForSecondsRealtime(2.6f);
+            yield return Slide(rt, -30, 560, 0.3f);
+            Destroy(card.gameObject);
+        }
+        achievementShowing = false;
+    }
+
+    IEnumerator Slide(RectTransform rt, float fromX, float toX, float duration)
+    {
+        float t = 0f;
+        while (t < duration && rt != null)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / duration);
+            k = 1f - (1f - k) * (1f - k) * (1f - k);
+            rt.anchoredPosition = new Vector2(Mathf.Lerp(fromX, toX, k), rt.anchoredPosition.y);
+            yield return null;
+        }
+    }
+
+    // ===== 안아줄 때 화면 가운데에서 하트가 몽글몽글 떠오릅니다 =====
+
+    public void HugHearts()
+    {
+        for (int i = 0; i < 7; i++) StartCoroutine(Heart(i * 0.12f));
+    }
+
+    IEnumerator Heart(float delay)
+    {
+        yield return new WaitForSecondsRealtime(delay);
+        Text heart = UIKit.Label(hudRoot, "♥", Random.Range(40, 72), Random.value < 0.5f ? UIKit.Pink : UIKit.Orange);
+        RectTransform rt = UIKit.Fixed(heart.rectTransform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(100, 100));
+        heart.gameObject.AddComponent<Outline>().effectColor = new Color(1, 1, 1, 0.8f);
+        Vector2 start = new Vector2(Random.Range(-160f, 160f), Random.Range(-80f, 20f));
+        float drift = Random.Range(-60f, 60f);
+        float t = 0f;
+        const float duration = 1.4f;
+        while (t < duration && heart != null)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / duration);
+            rt.anchoredPosition = start + new Vector2(drift * k + Mathf.Sin(k * 9f) * 12f, 260f * k);
+            rt.localScale = Vector3.one * Mathf.Lerp(0.4f, 1.1f, Mathf.Min(1f, k * 4f));
+            Color c = heart.color;
+            c.a = k < 0.6f ? 1f : 1f - (k - 0.6f) / 0.4f;
+            heart.color = c;
+            yield return null;
+        }
+        if (heart != null) Destroy(heart.gameObject);
+    }
+
+    // ===== 숫자가 바뀔 때 살짝 튀는 효과 =====
+
+    public void PunchCatCounter()
+    {
+        if (catsText != null) StartCoroutine(Punch(catsText.rectTransform, 1.35f));
+    }
+
+    public void PunchClueCounter()
+    {
+        if (cluesText != null) StartCoroutine(Punch(cluesText.rectTransform, 1.3f));
+    }
+
+    IEnumerator Punch(RectTransform rt, float peak)
+    {
+        float t = 0f;
+        const float duration = 0.45f;
+        while (t < duration && rt != null)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / duration);
+            rt.localScale = Vector3.one * (1f + (peak - 1f) * Mathf.Sin(k * Mathf.PI) * (1f - k * 0.5f));
+            yield return null;
+        }
+        if (rt != null) rt.localScale = Vector3.one;
     }
 
     // ===== HUD =====
@@ -75,6 +193,9 @@ public class GameHUD : MonoBehaviour
         UIKit.Place(catsText.rectTransform, new Vector2(0, 0.5f), new Vector2(1, 1), new Vector2(25, 0), new Vector2(-15, -8));
         cluesText = UIKit.Label(right.transform, "", 32, UIKit.BrownLight, TextAnchor.MiddleLeft);
         UIKit.Place(cluesText.rectTransform, new Vector2(0, 0), new Vector2(1, 0.5f), new Vector2(25, 8), new Vector2(-15, 0));
+        // 숫자가 바뀔 때 튀는 효과가 왼쪽 글자 시작점을 기준으로 커지도록
+        catsText.rectTransform.pivot = new Vector2(0, 0.5f);
+        cluesText.rectTransform.pivot = new Vector2(0, 0.5f);
 
         // 아래: 조작 안내 + 힌트
         Image bottom = UIKit.Panel(hudRoot, "Controls", new Color(0, 0, 0, 0.35f));
@@ -288,6 +409,14 @@ public class GameHUD : MonoBehaviour
         body.resizeTextMinSize = 26;
         body.resizeTextMaxSize = 36;
 
+        // 사진 아래: 고양이 상식 한 줄
+        Text fact = UIKit.Label(card.transform, $"<color=#F08048>고양이 상식</color>  {GameStats.RandomCatFact()}", 24, UIKit.BrownLight, TextAnchor.UpperLeft, false);
+        UIKit.Place(fact.rectTransform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(50, 18), new Vector2(570, 120));
+        fact.verticalOverflow = VerticalWrapMode.Truncate;
+        fact.resizeTextForBestFit = true;
+        fact.resizeTextMinSize = 18;
+        fact.resizeTextMaxSize = 24;
+
         Button back = UIKit.Button(card.transform, "레벨 선택", () => gm.GoToLevelSelect(), UIKit.Gray, 38);
         UIKit.Fixed((RectTransform)back.transform, new Vector2(1, 0), new Vector2(-440, 50), new Vector2(280, 100));
         Button start = UIKit.Button(card.transform, "찾으러 가기!", () =>
@@ -301,12 +430,20 @@ public class GameHUD : MonoBehaviour
     public void ShowPause()
     {
         Image card;
-        NewScreen("Pause", new Vector2(700, 680), out card);
+        NewScreen("Pause", new Vector2(700, 760), out card);
 
         Text title = UIKit.Label(card.transform, "일시정지", 64, UIKit.Brown);
-        UIKit.Place(title.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -140), new Vector2(0, -30));
+        UIKit.Place(title.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -130), new Vector2(0, -30));
 
-        RectTransform list = UIKit.Place(UIKit.Rect(card.transform, "Buttons"), Vector2.zero, Vector2.one, new Vector2(90, 60), new Vector2(-90, -160));
+        // 지금까지의 진행 상황
+        string time = gm.TimeLeft >= 0f ? $"남은 시간 {GameSession.FormatTime(Mathf.Ceil(gm.TimeLeft))}" : $"{GameSession.FormatTime(gm.ElapsedTime + gm.PenaltyTime)} 경과";
+        Text status = UIKit.Label(card.transform, $"고양이 <color=#F08048>{gm.CatsFound}</color>/{gm.CatsTotal} · 단서 {gm.CluesFound}/{GameManager.ClueCount} · 힌트 {gm.HintsLeft} · {time}", 28, UIKit.BrownLight);
+        UIKit.Place(status.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(30, -190), new Vector2(-30, -130));
+        status.resizeTextForBestFit = true;
+        status.resizeTextMinSize = 20;
+        status.resizeTextMaxSize = 28;
+
+        RectTransform list = UIKit.Place(UIKit.Rect(card.transform, "Buttons"), Vector2.zero, Vector2.one, new Vector2(90, 60), new Vector2(-90, -205));
         UIKit.VerticalLayout(list.gameObject, 22, 0);
 
         UIKit.Height(UIKit.Button(list, "계속하기", () => gm.Resume(), UIKit.Orange, 42), 96);
@@ -325,7 +462,7 @@ public class GameHUD : MonoBehaviour
     public void ShowResult(LevelResult r)
     {
         Image card;
-        Image dim = NewScreen(r.cleared ? "Result" : "GameOver", new Vector2(1000, 820), out card);
+        Image dim = NewScreen(r.cleared ? "Result" : "GameOver", new Vector2(1000, 900), out card);
 
         string titleText = r.cleared ? "찾았다!" : "시간 초과...";
         Text title = UIKit.Label(card.transform, titleText, 80, r.cleared ? UIKit.Orange : UIKit.BrownLight);
@@ -333,8 +470,20 @@ public class GameHUD : MonoBehaviour
 
         if (r.cleared)
         {
-            Text stars = UIKit.Label(card.transform, UIKit.Stars(r.stars), 110, UIKit.Star);
-            UIKit.Place(stars.rectTransform, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -290), new Vector2(0, -150));
+            // 별은 하나씩 '톡톡' 튀어나옵니다.
+            RectTransform starRow = UIKit.Place(UIKit.Rect(card.transform, "Stars"), new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(-210, -290), new Vector2(210, -150));
+            for (int i = 0; i < 3; i++)
+            {
+                bool on = i < r.stars;
+                Text star = UIKit.Label(starRow, "★", 110, on ? UIKit.Star : new Color32(216, 207, 192, 255));
+                UIKit.Place(star.rectTransform, new Vector2(i / 3f, 0), new Vector2((i + 1) / 3f, 1), Vector2.zero, Vector2.zero);
+                if (on)
+                {
+                    star.gameObject.AddComponent<Outline>().effectColor = new Color(0.84f, 0.38f, 0.18f, 0.6f);
+                    star.rectTransform.localScale = Vector3.zero;
+                    StartCoroutine(StarPop(star.rectTransform, 0.35f + i * 0.28f));
+                }
+            }
         }
         else
         {
@@ -352,8 +501,31 @@ public class GameHUD : MonoBehaviour
         stats += $"점수   <color=#F08048>{r.score}</color>";
 
         Text body = UIKit.Label(card.transform, stats, 38, UIKit.Brown, TextAnchor.UpperCenter, false);
-        UIKit.Place(body.rectTransform, new Vector2(0, 0), new Vector2(1, 1), new Vector2(60, 180), new Vector2(-60, -310));
+        UIKit.Place(body.rectTransform, new Vector2(0, 0), new Vector2(1, 1), new Vector2(60, 250), new Vector2(-60, -310));
         body.lineSpacing = 1.2f;
+        body.verticalOverflow = VerticalWrapMode.Truncate;
+        body.resizeTextForBestFit = true;
+        body.resizeTextMinSize = 28;
+        body.resizeTextMaxSize = 38;
+
+        // 버튼 위 한 줄: 새로 받은 업적, 없으면 고양이 상식
+        string footer;
+        if (r.achievements != null && r.achievements.Count > 0)
+        {
+            string names = "";
+            foreach (Achievement a in r.achievements) names += (names.Length > 0 ? ", " : "") + a.title;
+            footer = $"<color=#F472B6>새 업적!</color>  {names}";
+        }
+        else
+        {
+            footer = $"<color=#F08048>고양이 상식</color>  {GameStats.RandomCatFact()}";
+        }
+        Text footerText = UIKit.Label(card.transform, footer, 28, UIKit.BrownLight, TextAnchor.MiddleCenter, false);
+        UIKit.Place(footerText.rectTransform, new Vector2(0, 0), new Vector2(1, 0), new Vector2(60, 165), new Vector2(-60, 240));
+        footerText.verticalOverflow = VerticalWrapMode.Truncate;
+        footerText.resizeTextForBestFit = true;
+        footerText.resizeTextMinSize = 20;
+        footerText.resizeTextMaxSize = 28;
 
         RectTransform buttons = UIKit.Place(UIKit.Rect(card.transform, "Buttons"), new Vector2(0, 0), new Vector2(1, 0), new Vector2(50, 50), new Vector2(-50, 150));
         HorizontalLayoutGroup h = buttons.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -372,6 +544,25 @@ public class GameHUD : MonoBehaviour
         }
 
         StartCoroutine(PopIn(card.rectTransform));
+    }
+
+    IEnumerator StarPop(RectTransform rt, float delay)
+    {
+        yield return new WaitForSecondsRealtime(delay);
+        if (rt == null) yield break;
+        UIKit.PlayClick();
+        float t = 0f;
+        const float duration = 0.3f;
+        while (t < duration && rt != null)
+        {
+            t += Time.unscaledDeltaTime;
+            float k = Mathf.Clamp01(t / duration);
+            // 0 → 1.25 → 1 로 튀어나오기
+            float s = k < 0.6f ? Mathf.Lerp(0f, 1.25f, k / 0.6f) : Mathf.Lerp(1.25f, 1f, (k - 0.6f) / 0.4f);
+            rt.localScale = Vector3.one * s;
+            yield return null;
+        }
+        if (rt != null) rt.localScale = Vector3.one;
     }
 
     IEnumerator PopIn(RectTransform rt)
